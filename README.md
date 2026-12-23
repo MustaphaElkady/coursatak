@@ -4,6 +4,18 @@ Production-oriented, modular API-first Arabic EdTech monorepo with centralized i
 
 ---
 
+## Visual Showcase
+
+![Coursatak Overview — Admin Dashboard & Flutter Student App](docs/screenshots/01-overview-web-and-mobile.png)
+
+| Real-Time Security Center | Flutter Student App (Android & iOS) |
+| :---: | :---: |
+| ![Real-Time Security Center](docs/screenshots/02-security-center.png) | ![Flutter Student App](docs/screenshots/03-flutter-student-app.png) |
+
+![Courses Studio & Manual Payment Approvals](docs/screenshots/04-courses-and-approvals.png)
+
+---
+
 ## Implementation Status
 
 | Phase | Scope | Status |
