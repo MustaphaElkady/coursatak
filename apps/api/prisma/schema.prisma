@@ -1,0 +1,941 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// PostgreSQL Native Enum Types (lowercase snake_case)
+// ============================================================================
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  BANNED
+  REJECTED
+
+  @@map("user_status")
+}
+
+enum RoleName {
+  SUPER_ADMIN
+  ADMIN
+  INSTRUCTOR
+  ASSISTANT
+  STUDENT
+
+  @@map("role_name")
+}
+
+enum InstructorStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+
+  @@map("instructor_status")
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("course_status")
+}
+
+enum CourseMaterialType {
+  PDF_NOTES
+  WORKSHEET
+  SLIDES
+  SOLUTION_KEY
+  OTHER
+
+  @@map("course_material_type")
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  REVOKED
+  REJECTED
+
+  @@map("enrollment_status")
+}
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+  REVOKED
+
+  @@map("approval_decision")
+}
+
+enum PaymentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  REFUNDED
+
+  @@map("payment_verification_status")
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+
+  @@map("device_platform")
+}
+
+enum DeviceBindingStatus {
+  ACTIVE
+  BLOCKED
+  REVOKED
+
+  @@map("device_binding_status")
+}
+
+enum AttestationStatus {
+  VERIFIED_STRONG
+  VERIFIED_BASIC
+  FAILED
+  UNVERIFIED
+  NOT_APPLICABLE
+
+  @@map("attestation_status")
+}
+
+enum SecurityAlertEventType {
+  SECOND_DEVICE
+  REINSTALL
+  INTEGRITY_FAILURE
+  TOKEN_REUSE
+  DUPLICATE_SESSION
+
+  @@map("security_alert_event_type")
+}
+
+enum SecurityAlertStatus {
+  OPEN
+  APPROVED
+  BLOCKED
+  BANNED
+  DISMISSED
+
+  @@map("security_alert_status")
+}
+
+enum AdminSecurityAction {
+  APPROVE_AND_RESET_DEVICE
+  KEEP_BLOCKED
+  PERMANENTLY_BAN
+
+  @@map("admin_security_action")
+}
+
+enum DeviceSecurityMode {
+  HOLD_FOR_ADMIN_APPROVAL
+  STRICT_AUTO_BAN
+
+  @@map("device_security_mode")
+}
+
+enum VideoProvider {
+  PLACEHOLDER
+  VDOCIPHER
+  BUNNY_STREAM
+  CUSTOM_DRM
+
+  @@map("video_provider")
+}
+
+enum VideoAssetStatus {
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+  ARCHIVED
+
+  @@map("video_asset_status")
+}
+
+enum OfflineLicenseStatus {
+  REQUESTED
+  VALIDATING
+  ISSUED
+  DENIED
+  DOWNLOADED
+  ACTIVE
+  EXPIRED
+  REVOCATION_PENDING
+  REVOKED
+
+  @@map("offline_license_status")
+}
+
+enum DownloadStatus {
+  QUEUED
+  DOWNLOADING
+  COMPLETED
+  FAILED
+  DELETED
+  REVOKED
+
+  @@map("download_status")
+}
+
+enum WatermarkEventType {
+  RENDERED
+  REPOSITIONED
+  CAPTURE_DETECTED
+  TAMPER_DETECTED
+
+  @@map("watermark_event_type")
+}
+
+enum NotificationType {
+  ACCOUNT_APPROVED
+  ACCOUNT_REJECTED
+  ENROLLMENT_APPROVED
+  ENROLLMENT_REVOKED
+  ENROLLMENT_EXPIRING
+  SECURITY_ALERT
+  DEVICE_RESET
+  SYSTEM_ANNOUNCEMENT
+
+  @@map("notification_type")
+}
+
+// ============================================================================
+// 1. Identity & Authorization
+// ============================================================================
+
+model User {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  fullName     String     @map("full_name") @db.Text
+  phone        String     @db.Text
+  email        String?    @db.Text
+  passwordHash String     @map("password_hash") @db.Text
+  status       UserStatus @default(PENDING)
+  statusReason String?    @map("status_reason") @db.Text
+  approvedById String?    @map("approved_by_id") @db.Uuid
+  approvedAt   DateTime?  @map("approved_at") @db.Timestamptz(6)
+  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?  @map("deleted_at") @db.Timestamptz(6)
+
+  approvedBy             User?                 @relation("UserApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedUsers          User[]                @relation("UserApprovedBy")
+  userRoles              UserRole[]            @relation("UserRoleUser")
+  assignedRoles          UserRole[]            @relation("UserRoleAssignedBy")
+  refreshTokens          RefreshToken[]        @relation("RefreshTokenUser")
+  passwordResetTokens    PasswordResetToken[]  @relation("PasswordResetUser")
+  studentProfile         StudentProfile?       @relation("StudentProfileUser")
+  instructorProfile      Instructor?           @relation("InstructorUser")
+  assistantDelegations   InstructorAssistant[] @relation("AssistantUser")
+  grantedAssistants      InstructorAssistant[] @relation("AssistantGrantedBy")
+  uploadedMaterials      CourseMaterial[]      @relation("MaterialUploadedBy")
+  lessonProgress         LessonProgress[]      @relation("LessonProgressStudent")
+  enrollments            Enrollment[]          @relation("EnrollmentStudent")
+  enrollmentApprovals    EnrollmentApproval[]  @relation("EnrollmentApprovalAdmin")
+  paymentRecords         PaymentRecord[]       @relation("PaymentStudent")
+  verifiedPayments       PaymentRecord[]       @relation("PaymentVerifiedBy")
+  enrollmentHistoryActor EnrollmentHistory[]   @relation("EnrollmentHistoryActor")
+  deviceBindings         DeviceBinding[]       @relation("DeviceBindingStudent")
+  revokedDeviceBindings  DeviceBinding[]       @relation("DeviceBindingRevokedBy")
+  securityAlerts         SecurityAlert[]       @relation("SecurityAlertStudent")
+  resolvedAlerts         SecurityAlert[]       @relation("SecurityAlertAdmin")
+  offlineLicenses        OfflineLicense[]      @relation("OfflineLicenseStudent")
+  playbackSessions       PlaybackSession[]     @relation("PlaybackSessionStudent")
+  downloadRecords        DownloadRecord[]      @relation("DownloadRecordStudent")
+  watermarkEvents        WatermarkEvent[]      @relation("WatermarkEventStudent")
+  updatedSettings        PlatformSetting[]     @relation("PlatformSettingUpdatedBy")
+  updatedPolicies        SecurityPolicy[]      @relation("SecurityPolicyUpdatedBy")
+  notifications          Notification[]        @relation("NotificationUser")
+  auditLogs              AuditLog[]            @relation("AuditLogActor")
+  adminActions           AdminAction[]         @relation("AdminActionAdmin")
+
+  @@index([status, createdAt(sort: Desc)], map: "users_status_created_idx")
+  @@index([approvedById], map: "users_approved_by_id_idx")
+  @@map("users")
+}
+
+model Role {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  name        RoleName   @unique
+  description String?    @db.Text
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  userRoles   UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User  @relation("UserRoleUser", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("UserRoleAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId], map: "user_roles_user_role_uidx")
+  @@index([userId], map: "user_roles_user_id_idx")
+  @@index([roleId], map: "user_roles_role_id_idx")
+  @@index([assignedById], map: "user_roles_assigned_by_id_idx")
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  deviceBindingId String?   @map("device_binding_id") @db.Uuid
+  familyId        String    @map("family_id") @db.Uuid
+  tokenHash       String    @unique @map("token_hash") @db.Text
+  replacedById    String?   @unique @map("replaced_by_id") @db.Uuid
+  ipAddress       String?   @map("ip_address") @db.Text
+  userAgent       String?   @map("user_agent") @db.Text
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason    String?   @map("revoke_reason") @db.Text
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User           @relation("RefreshTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+  deviceBinding DeviceBinding? @relation(fields: [deviceBindingId], references: [id], onDelete: SetNull)
+  replacedBy    RefreshToken?  @relation("RefreshTokenReplacement", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces      RefreshToken?  @relation("RefreshTokenReplacement")
+
+  @@index([userId, expiresAt(sort: Desc)], map: "refresh_tokens_user_expires_idx")
+  @@index([familyId], map: "refresh_tokens_family_id_idx")
+  @@index([deviceBindingId], map: "refresh_tokens_device_binding_id_idx")
+  @@index([expiresAt], map: "refresh_tokens_expires_at_idx")
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.Text
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(6)
+  requestedIp String?   @map("requested_ip") @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation("PasswordResetUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "password_reset_tokens_user_id_idx")
+  @@index([expiresAt], map: "password_reset_tokens_expires_at_idx")
+  @@map("password_reset_tokens")
+}
+
+model StudentProfile {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  studentCode  String   @unique @map("student_code") @db.Text
+  university   String   @db.Text
+  faculty      String?  @db.Text
+  academicYear String   @map("academic_year") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("StudentProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([university], map: "student_profiles_university_idx")
+  @@map("student_profiles")
+}
+
+model Instructor {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  userId           String           @unique @map("user_id") @db.Uuid
+  displayNameAr    String           @map("display_name_ar") @db.Text
+  displayNameEn    String?          @map("display_name_en") @db.Text
+  bioAr            String?          @map("bio_ar") @db.Text
+  bioEn            String?          @map("bio_en") @db.Text
+  specializationAr String           @map("specialization_ar") @db.Text
+  specializationEn String?          @map("specialization_en") @db.Text
+  avatarStorageKey String?          @map("avatar_storage_key") @db.Text
+  status           InstructorStatus @default(ACTIVE)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User                  @relation("InstructorUser", fields: [userId], references: [id], onDelete: Cascade)
+  courses     Course[]
+  videoAssets VideoAsset[]
+  assistants  InstructorAssistant[]
+
+  @@index([status], map: "instructors_status_idx")
+  @@map("instructors")
+}
+
+model InstructorAssistant {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  instructorId    String   @map("instructor_id") @db.Uuid
+  assistantUserId String   @map("assistant_user_id") @db.Uuid
+  permissions     Json     @default("[]") @db.JsonB
+  isActive        Boolean  @default(true) @map("is_active")
+  grantedById     String?  @map("granted_by_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  instructor    Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  assistantUser User       @relation("AssistantUser", fields: [assistantUserId], references: [id], onDelete: Cascade)
+  grantedBy     User?      @relation("AssistantGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([instructorId, assistantUserId], map: "instructor_assistants_pair_uidx")
+  @@index([instructorId], map: "instructor_assistants_instructor_id_idx")
+  @@index([assistantUserId], map: "instructor_assistants_assistant_user_id_idx")
+  @@index([grantedById], map: "instructor_assistants_granted_by_id_idx")
+  @@map("instructor_assistants")
+}
+
+// ============================================================================
+// 2. Multi-Subject Course & Content Management
+// ============================================================================
+
+model Subject {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  nameAr        String   @map("name_ar") @db.Text
+  nameEn        String?  @map("name_en") @db.Text
+  slug          String   @unique @db.Text
+  descriptionAr String?  @map("description_ar") @db.Text
+  descriptionEn String?  @map("description_en") @db.Text
+  isActive      Boolean  @default(true) @map("is_active")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  courses Course[]
+
+  @@index([isActive, sortOrder], map: "subjects_active_sort_idx")
+  @@map("subjects")
+}
+
+model Course {
+  id                         String       @id @default(uuid(7)) @db.Uuid
+  instructorId               String       @map("instructor_id") @db.Uuid
+  subjectId                  String       @map("subject_id") @db.Uuid
+  titleAr                    String       @map("title_ar") @db.Text
+  titleEn                    String?      @map("title_en") @db.Text
+  slug                       String       @unique @db.Text
+  descriptionAr              String?      @map("description_ar") @db.Text
+  descriptionEn              String?      @map("description_en") @db.Text
+  academicLevel              String?      @map("academic_level") @db.Text
+  priceAmount                Decimal      @default(0) @map("price_amount") @db.Decimal(12, 2)
+  currency                   String       @default("EGP") @db.Text
+  offlineLicenseDaysOverride Int?         @map("offline_license_days_override")
+  status                     CourseStatus @default(DRAFT)
+  publishedAt                DateTime?    @map("published_at") @db.Timestamptz(6)
+  createdAt                  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                  DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  instructor     Instructor       @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  subject        Subject          @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  sections       CourseSection[]
+  materials      CourseMaterial[]
+  thumbnail      CourseThumbnail?
+  enrollments    Enrollment[]
+  paymentRecords PaymentRecord[]
+
+  @@index([instructorId, status], map: "courses_instructor_status_idx")
+  @@index([subjectId, status], map: "courses_subject_status_idx")
+  @@map("courses")
+}
+
+model CourseSection {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  courseId  String   @map("course_id") @db.Uuid
+  titleAr   String   @map("title_ar") @db.Text
+  titleEn   String?  @map("title_en") @db.Text
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@index([courseId, position], map: "course_sections_course_position_idx")
+  @@map("course_sections")
+}
+
+model Lesson {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  sectionId            String    @map("section_id") @db.Uuid
+  titleAr              String    @map("title_ar") @db.Text
+  titleEn              String?   @map("title_en") @db.Text
+  descriptionAr        String?   @map("description_ar") @db.Text
+  descriptionEn        String?   @map("description_en") @db.Text
+  videoAssetId         String?   @map("video_asset_id") @db.Uuid
+  durationSeconds      Int       @default(0) @map("duration_seconds")
+  position             Int
+  isPublished          Boolean   @default(false) @map("is_published")
+  allowOfflineDownload Boolean   @default(true) @map("allow_offline_download")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  section          CourseSection     @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  videoAsset       VideoAsset?       @relation(fields: [videoAssetId], references: [id], onDelete: SetNull)
+  materials        CourseMaterial[]
+  lessonProgress   LessonProgress[]
+  offlineLicenses  OfflineLicense[]
+  playbackSessions PlaybackSession[]
+  downloadRecords  DownloadRecord[]
+
+  @@index([sectionId, position], map: "lessons_section_position_idx")
+  @@index([videoAssetId], map: "lessons_video_asset_id_idx")
+  @@map("lessons")
+}
+
+model CourseMaterial {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  courseId      String             @map("course_id") @db.Uuid
+  lessonId      String?            @map("lesson_id") @db.Uuid
+  titleAr       String             @map("title_ar") @db.Text
+  titleEn       String?            @map("title_en") @db.Text
+  fileKey       String             @map("file_key") @db.Text
+  mimeType      String             @map("mime_type") @db.Text
+  fileSizeBytes BigInt             @map("file_size_bytes")
+  type          CourseMaterialType @default(PDF_NOTES)
+  allowDownload Boolean            @default(true) @map("allow_download")
+  uploadedById  String?            @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course     Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson     Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  uploadedBy User?   @relation("MaterialUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([courseId], map: "course_materials_course_id_idx")
+  @@index([lessonId], map: "course_materials_lesson_id_idx")
+  @@index([uploadedById], map: "course_materials_uploaded_by_id_idx")
+  @@map("course_materials")
+}
+
+model CourseThumbnail {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  courseId   String   @unique @map("course_id") @db.Uuid
+  storageKey String   @map("storage_key") @db.Text
+  mimeType   String   @map("mime_type") @db.Text
+  width      Int?
+  height     Int?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("course_thumbnails")
+}
+
+model LessonProgress {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  studentId            String    @map("student_id") @db.Uuid
+  lessonId             String    @map("lesson_id") @db.Uuid
+  lastPositionSeconds  Int       @default(0) @map("last_position_seconds")
+  completionPercentage Int       @default(0) @map("completion_percentage")
+  completedAt          DateTime? @map("completed_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student User   @relation("LessonProgressStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId], map: "lesson_progress_student_lesson_uidx")
+  @@index([studentId], map: "lesson_progress_student_id_idx")
+  @@index([lessonId], map: "lesson_progress_lesson_id_idx")
+  @@map("lesson_progress")
+}
+
+// ============================================================================
+// 3. Enrollment, Payment & Approval
+// ============================================================================
+
+model Enrollment {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  studentId    String           @map("student_id") @db.Uuid
+  courseId     String           @map("course_id") @db.Uuid
+  status       EnrollmentStatus @default(PENDING)
+  activatedAt  DateTime?        @map("activated_at") @db.Timestamptz(6)
+  expiresAt    DateTime?        @map("expires_at") @db.Timestamptz(6)
+  revokedAt    DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  revokeReason String?          @map("revoke_reason") @db.Text
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student        User                 @relation("EnrollmentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  course         Course               @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  approvals      EnrollmentApproval[]
+  history        EnrollmentHistory[]
+  paymentRecords PaymentRecord[]
+
+  @@index([studentId, status, expiresAt], map: "enrollments_student_status_expires_idx")
+  @@index([courseId, status], map: "enrollments_course_status_idx")
+  @@map("enrollments")
+}
+
+model EnrollmentApproval {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  enrollmentId String           @map("enrollment_id") @db.Uuid
+  adminId      String           @map("admin_id") @db.Uuid
+  decision     ApprovalDecision
+  note         String?          @db.Text
+  decidedAt    DateTime         @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  admin      User       @relation("EnrollmentApprovalAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([enrollmentId], map: "enrollment_approvals_enrollment_id_idx")
+  @@index([adminId], map: "enrollment_approvals_admin_id_idx")
+  @@map("enrollment_approvals")
+}
+
+model PaymentRecord {
+  id                 String                    @id @default(uuid(7)) @db.Uuid
+  studentId          String                    @map("student_id") @db.Uuid
+  courseId           String?                   @map("course_id") @db.Uuid
+  enrollmentId       String?                   @map("enrollment_id") @db.Uuid
+  amount             Decimal                   @db.Decimal(12, 2)
+  currency           String                    @default("EGP") @db.Text
+  paymentMethod      String                    @map("payment_method") @db.Text
+  reference          String                    @db.Text
+  receiptStorageKey  String?                   @map("receipt_storage_key") @db.Text
+  verificationStatus PaymentVerificationStatus @default(PENDING) @map("verification_status")
+  verifiedById       String?                   @map("verified_by_id") @db.Uuid
+  verifiedAt         DateTime?                 @map("verified_at") @db.Timestamptz(6)
+  verificationNote   String?                   @map("verification_note") @db.Text
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student    User        @relation("PaymentStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  course     Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  verifiedBy User?       @relation("PaymentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId], map: "payment_records_student_id_idx")
+  @@index([courseId], map: "payment_records_course_id_idx")
+  @@index([enrollmentId], map: "payment_records_enrollment_id_idx")
+  @@index([verifiedById], map: "payment_records_verified_by_id_idx")
+  @@index([reference], map: "payment_records_reference_idx")
+  @@map("payment_records")
+}
+
+model EnrollmentHistory {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  enrollmentId   String            @map("enrollment_id") @db.Uuid
+  previousStatus EnrollmentStatus? @map("previous_status")
+  newStatus      EnrollmentStatus  @map("new_status")
+  changedById    String?           @map("changed_by_id") @db.Uuid
+  reason         String?           @db.Text
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  changedBy  User?      @relation("EnrollmentHistoryActor", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([enrollmentId, createdAt(sort: Desc)], map: "enrollment_history_enrollment_created_idx")
+  @@index([changedById], map: "enrollment_history_changed_by_id_idx")
+  @@map("enrollment_history")
+}
+
+// ============================================================================
+// 4. Device Security & Alerts
+// ============================================================================
+
+model DeviceBinding {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  studentId           String              @map("student_id") @db.Uuid
+  deviceIdHash        String              @map("device_id_hash") @db.Text
+  appInstanceId       String              @map("app_instance_id") @db.Text
+  publicKey           String              @map("public_key") @db.Text
+  platform            DevicePlatform
+  deviceManufacturer  String?             @map("device_manufacturer") @db.Text
+  deviceModel         String              @map("device_model") @db.Text
+  osVersion           String              @map("os_version") @db.Text
+  attestationStatus   AttestationStatus   @default(UNVERIFIED) @map("attestation_status")
+  attestationProvider String?             @map("attestation_provider") @db.Text
+  attestationMetadata Json?               @map("attestation_metadata") @db.JsonB
+  status              DeviceBindingStatus @default(ACTIVE)
+  firstBoundAt        DateTime            @default(now()) @map("first_bound_at") @db.Timestamptz(6)
+  lastSeenAt          DateTime            @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  lastIpAddress       String?             @map("last_ip_address") @db.Text
+  revokedAt           DateTime?           @map("revoked_at") @db.Timestamptz(6)
+  revokedById         String?             @map("revoked_by_id") @db.Uuid
+  revokeReason        String?             @map("revoke_reason") @db.Text
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student          User              @relation("DeviceBindingStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  revokedBy        User?             @relation("DeviceBindingRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+  refreshTokens    RefreshToken[]
+  securityAlerts   SecurityAlert[]
+  offlineLicenses  OfflineLicense[]
+  playbackSessions PlaybackSession[]
+  downloadRecords  DownloadRecord[]
+
+  @@unique([studentId, appInstanceId], map: "device_bindings_student_instance_uidx")
+  @@index([studentId, appInstanceId, status], map: "device_bindings_student_instance_status_idx")
+  @@index([deviceIdHash], map: "device_bindings_device_id_hash_idx")
+  @@index([revokedById], map: "device_bindings_revoked_by_id_idx")
+  @@map("device_bindings")
+}
+
+model SecurityAlert {
+  id                         String                 @id @default(uuid(7)) @db.Uuid
+  studentId                  String                 @map("student_id") @db.Uuid
+  existingBindingId          String?                @map("existing_binding_id") @db.Uuid
+  attemptedAppInstanceId     String?                @map("attempted_app_instance_id") @db.Text
+  attemptedDeviceFingerprint String                 @map("attempted_device_fingerprint") @db.Text
+  attemptedPublicKey         String?                @map("attempted_public_key") @db.Text
+  platform                   DevicePlatform?
+  deviceManufacturer         String?                @map("device_manufacturer") @db.Text
+  deviceModel                String?                @map("device_model") @db.Text
+  osVersion                  String?                @map("os_version") @db.Text
+  ipAddress                  String                 @map("ip_address") @db.Text
+  countryCode                String?                @map("country_code") @db.Text
+  attestationStatus          AttestationStatus      @default(UNVERIFIED) @map("attestation_status")
+  eventType                  SecurityAlertEventType @map("event_type")
+  riskScore                  Int                    @map("risk_score")
+  riskSignals                Json                   @default("{}") @map("risk_signals") @db.JsonB
+  status                     SecurityAlertStatus    @default(OPEN)
+  adminId                    String?                @map("admin_id") @db.Uuid
+  resolutionNote             String?                @map("resolution_note") @db.Text
+  createdAt                  DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedAt                 DateTime?              @map("resolved_at") @db.Timestamptz(6)
+
+  student         User           @relation("SecurityAlertStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  existingBinding DeviceBinding? @relation(fields: [existingBindingId], references: [id], onDelete: SetNull)
+  admin           User?          @relation("SecurityAlertAdmin", fields: [adminId], references: [id], onDelete: SetNull)
+  adminActions    AdminAction[]
+
+  @@index([studentId, createdAt(sort: Desc)], map: "security_alerts_student_created_idx")
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)], map: "security_alerts_status_created_idx")
+  @@index([existingBindingId], map: "security_alerts_existing_binding_id_idx")
+  @@index([adminId], map: "security_alerts_admin_id_idx")
+  @@map("security_alerts")
+}
+
+// ============================================================================
+// 5. Video Assets, Offline DRM Licenses & Playback Telemetry
+// ============================================================================
+
+model VideoAsset {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  instructorId     String           @map("instructor_id") @db.Uuid
+  provider         VideoProvider    @default(PLACEHOLDER)
+  providerAssetId  String           @map("provider_asset_id") @db.Text
+  title            String           @db.Text
+  durationSeconds  Int?             @map("duration_seconds")
+  status           VideoAssetStatus @default(UPLOADING)
+  providerMetadata Json             @default("{}") @map("provider_metadata") @db.JsonB
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  instructor      Instructor       @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  lessons         Lesson[]
+  offlineLicenses OfflineLicense[]
+
+  @@unique([provider, providerAssetId], map: "video_assets_provider_asset_uidx")
+  @@index([instructorId], map: "video_assets_instructor_id_idx")
+  @@index([status], map: "video_assets_status_idx")
+  @@map("video_assets")
+}
+
+model OfflineLicense {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  studentId         String               @map("student_id") @db.Uuid
+  lessonId          String               @map("lesson_id") @db.Uuid
+  deviceBindingId   String               @map("device_binding_id") @db.Uuid
+  videoAssetId      String               @map("video_asset_id") @db.Uuid
+  provider          VideoProvider
+  providerLicenseId String?              @map("provider_license_id") @db.Text
+  status            OfflineLicenseStatus @default(REQUESTED)
+  watermarkPayload  Json                 @map("watermark_payload") @db.JsonB
+  issuedAt          DateTime?            @map("issued_at") @db.Timestamptz(6)
+  expiresAt         DateTime             @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime?            @map("revoked_at") @db.Timestamptz(6)
+  revokeReason      String?              @map("revoke_reason") @db.Text
+  lastSyncedAt      DateTime?            @map("last_synced_at") @db.Timestamptz(6)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student          User              @relation("OfflineLicenseStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  lesson           Lesson            @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  deviceBinding    DeviceBinding     @relation(fields: [deviceBindingId], references: [id], onDelete: Restrict)
+  videoAsset       VideoAsset        @relation(fields: [videoAssetId], references: [id], onDelete: Restrict)
+  playbackSessions PlaybackSession[]
+  downloadRecords  DownloadRecord[]
+
+  @@index([studentId, deviceBindingId, status], map: "offline_licenses_student_device_status_idx")
+  @@index([lessonId], map: "offline_licenses_lesson_id_idx")
+  @@index([deviceBindingId], map: "offline_licenses_device_binding_id_idx")
+  @@index([videoAssetId], map: "offline_licenses_video_asset_id_idx")
+  @@map("offline_licenses")
+}
+
+model PlaybackSession {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  studentId           String    @map("student_id") @db.Uuid
+  lessonId            String    @map("lesson_id") @db.Uuid
+  deviceBindingId     String    @map("device_binding_id") @db.Uuid
+  isOffline           Boolean   @default(false) @map("is_offline")
+  offlineLicenseId    String?   @map("offline_license_id") @db.Uuid
+  ipAddress           String?   @map("ip_address") @db.Text
+  watermarkSessionTag String    @map("watermark_session_tag") @db.Text
+  startedAt           DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  lastHeartbeatAt     DateTime  @default(now()) @map("last_heartbeat_at") @db.Timestamptz(6)
+  endedAt             DateTime? @map("ended_at") @db.Timestamptz(6)
+  terminationReason   String?   @map("termination_reason") @db.Text
+
+  student         User             @relation("PlaybackSessionStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  lesson          Lesson           @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  deviceBinding   DeviceBinding    @relation(fields: [deviceBindingId], references: [id], onDelete: Restrict)
+  offlineLicense  OfflineLicense?  @relation(fields: [offlineLicenseId], references: [id], onDelete: SetNull)
+  watermarkEvents WatermarkEvent[]
+
+  @@index([studentId, startedAt(sort: Desc)], map: "playback_sessions_student_started_idx")
+  @@index([lessonId], map: "playback_sessions_lesson_id_idx")
+  @@index([deviceBindingId], map: "playback_sessions_device_binding_id_idx")
+  @@index([offlineLicenseId], map: "playback_sessions_offline_license_id_idx")
+  @@map("playback_sessions")
+}
+
+model DownloadRecord {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  studentId        String         @map("student_id") @db.Uuid
+  lessonId         String         @map("lesson_id") @db.Uuid
+  deviceBindingId  String         @map("device_binding_id") @db.Uuid
+  offlineLicenseId String?        @map("offline_license_id") @db.Uuid
+  status           DownloadStatus @default(QUEUED)
+  fileSizeBytes    BigInt?        @map("file_size_bytes")
+  downloadedAt     DateTime?      @map("downloaded_at") @db.Timestamptz(6)
+  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student        User            @relation("DownloadRecordStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  lesson         Lesson          @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  deviceBinding  DeviceBinding   @relation(fields: [deviceBindingId], references: [id], onDelete: Restrict)
+  offlineLicense OfflineLicense? @relation(fields: [offlineLicenseId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, deviceBindingId, status], map: "download_records_student_device_status_idx")
+  @@index([lessonId], map: "download_records_lesson_id_idx")
+  @@index([deviceBindingId], map: "download_records_device_binding_id_idx")
+  @@index([offlineLicenseId], map: "download_records_offline_license_id_idx")
+  @@map("download_records")
+}
+
+model WatermarkEvent {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  studentId String             @map("student_id") @db.Uuid
+  sessionId String             @map("session_id") @db.Uuid
+  eventType WatermarkEventType @map("event_type")
+  metadata  Json               @default("{}") @db.JsonB
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student User            @relation("WatermarkEventStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  session PlaybackSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt(sort: Desc)], map: "watermark_events_session_created_idx")
+  @@index([studentId], map: "watermark_events_student_id_idx")
+  @@map("watermark_events")
+}
+
+// ============================================================================
+// 6. Platform Configuration, Notifications & Append-Only Audit
+// ============================================================================
+
+model PlatformSetting {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String   @unique @db.Text
+  value       Json     @db.JsonB
+  description String?  @db.Text
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("PlatformSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById], map: "platform_settings_updated_by_id_idx")
+  @@map("platform_settings")
+}
+
+model SecurityPolicy {
+  id                         String             @id @default(uuid(7)) @db.Uuid
+  name                       String             @unique @default("default") @db.Text
+  deviceSecurityMode         DeviceSecurityMode @default(HOLD_FOR_ADMIN_APPROVAL) @map("device_security_mode")
+  strictAutoBan              Boolean            @default(false) @map("strict_auto_ban")
+  deviceLimit                Int                @default(1) @map("device_limit")
+  defaultOfflineLicenseDays  Int                @default(7) @map("default_offline_license_days")
+  onlineAuthTtlSeconds       Int                @default(300) @map("online_auth_ttl_seconds")
+  requirePlatformAttestation Boolean            @default(true) @map("require_platform_attestation")
+  blockPlaybackOnOpenAlert   Boolean            @default(true) @map("block_playback_on_open_alert")
+  maskWatermarkPhone         Boolean            @default(true) @map("mask_watermark_phone")
+  updatedById                String?            @map("updated_by_id") @db.Uuid
+  updatedAt                  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("SecurityPolicyUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById], map: "security_policies_updated_by_id_idx")
+  @@map("security_policies")
+}
+
+model Notification {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  titleAr   String           @map("title_ar") @db.Text
+  titleEn   String?          @map("title_en") @db.Text
+  bodyAr    String           @map("body_ar") @db.Text
+  bodyEn    String?          @map("body_en") @db.Text
+  payload   Json             @default("{}") @db.JsonB
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "notifications_user_created_idx")
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorRoles String[] @default([]) @map("actor_roles")
+  action     String   @db.Text
+  targetType String   @map("target_type") @db.Text
+  targetId   String?  @map("target_id") @db.Uuid
+  ipAddress  String?  @map("ip_address") @db.Text
+  requestId  String?  @map("request_id") @db.Text
+  metadata   Json     @default("{}") @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "audit_logs_created_id_idx")
+  @@index([actorId, createdAt(sort: Desc)], map: "audit_logs_actor_created_idx")
+  @@index([targetType, targetId, createdAt(sort: Desc)], map: "audit_logs_target_created_idx")
+  @@index([action, createdAt(sort: Desc)], map: "audit_logs_action_created_idx")
+  @@map("audit_logs")
+}
+
+model AdminAction {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  alertId     String              @map("alert_id") @db.Uuid
+  adminId     String              @map("admin_id") @db.Uuid
+  action      AdminSecurityAction
+  reason      String              @db.Text
+  beforeState Json                @map("before_state") @db.JsonB
+  afterState  Json                @map("after_state") @db.JsonB
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  alert SecurityAlert @relation(fields: [alertId], references: [id], onDelete: Restrict)
+  admin User          @relation("AdminActionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([alertId, createdAt(sort: Desc)], map: "admin_actions_alert_created_idx")
+  @@index([adminId, createdAt(sort: Desc)], map: "admin_actions_admin_created_idx")
+  @@map("admin_actions")
+}

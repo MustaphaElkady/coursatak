@@ -1,0 +1,26 @@
+{
+  "name": "coursatak-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-Instructor Arabic EdTech Platform — Chemistry First, Multi-Subject Ready",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @coursatak/shared-types --filter @coursatak/api-contracts --filter @coursatak/validation --filter @coursatak/localization --filter @coursatak/api --filter @coursatak/web build",
+    "api:dev": "pnpm --filter @coursatak/api start:dev",
+    "api:build": "pnpm --filter @coursatak/api build",
+    "api:test": "pnpm --filter @coursatak/api test",
+    "api:test:e2e": "pnpm --filter @coursatak/api test:e2e",
+    "web:dev": "pnpm --filter @coursatak/web dev",
+    "web:build": "pnpm --filter @coursatak/web build",
+    "web:test": "pnpm --filter @coursatak/web test",
+    "prisma:generate": "pnpm --filter @coursatak/api prisma:generate",
+    "prisma:migrate:dev": "pnpm --filter @coursatak/api prisma:migrate:dev",
+    "prisma:migrate:deploy": "pnpm --filter @coursatak/api prisma:migrate:deploy",
+    "prisma:seed": "pnpm --filter @coursatak/api prisma:seed",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

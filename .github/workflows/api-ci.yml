@@ -1,0 +1,103 @@
+name: Phase 1 API CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  api-verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: coursatak
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: coursatak_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://coursatak:ci_postgres_password@localhost:5432/coursatak_ci?schema=public
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci_only_jwt_access_secret_at_least_32_characters_long
+      DEVICE_SIGNAL_PEPPER: ci_only_device_signal_pepper_at_least_32_characters
+      WATERMARK_SIGNING_SECRET: ci_only_watermark_signing_secret_at_least_32_chars
+      BOOTSTRAP_SUPER_ADMIN_NAME: CI Super Admin
+      BOOTSTRAP_SUPER_ADMIN_EMAIL: superadmin@coursatak.local
+      BOOTSTRAP_SUPER_ADMIN_PHONE: "+201000000001"
+      BOOTSTRAP_SUPER_ADMIN_PASSWORD: Ci!SuperAdminPassword2026
+      DRM_PROVIDER: PLACEHOLDER
+      ALLOW_PLACEHOLDER_DRM: "true"
+      ATTESTATION_MODE: DEV_MOCK
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Build shared workspace packages
+        run: pnpm --filter './packages/*' build
+
+      - name: Validate & apply Prisma migrations + seed
+        run: |
+          pnpm --filter @coursatak/api prisma:validate
+          pnpm --filter @coursatak/api prisma:migrate:deploy
+          pnpm --filter @coursatak/api prisma:generate
+          pnpm --filter @coursatak/api prisma:seed
+
+      - name: Typecheck & build API and Web Dashboard
+        run: pnpm typecheck && pnpm build
+
+      - name: Run API unit tests
+        run: pnpm api:test
+
+      - name: Run API end-to-end security & entitlement integration tests
+        run: pnpm api:test:e2e
+
+      - name: Run Web Dashboard automated RTL & component tests
+        run: pnpm web:test
+
+  mobile-verify:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/cirruslabs/flutter:stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter packages, analyze & run widget/unit tests
+        working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test

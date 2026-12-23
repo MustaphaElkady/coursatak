@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: coursatak-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-coursatak}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-coursatak_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-coursatak} -d ${POSTGRES_DB:-coursatak_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: coursatak-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: coursatak-s3
+    restart: unless-stopped
+    command: ["server", "-s3", "-s3.port=9000", "-dir=/data"]
+    ports:
+      - "9000:9000"
+    volumes:
+      - s3_data:/data
+    profiles:
+      - storage
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+      target: dev
+    container_name: coursatak-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - path: .env.example
+        required: true
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-coursatak}:${POSTGRES_PASSWORD:-change_me_local_postgres_password}@postgres:5432/${POSTGRES_DB:-coursatak_dev}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://s3:9000
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/workspace
+      - api_node_modules:/workspace/node_modules
+      - api_app_node_modules:/workspace/apps/api/node_modules
+      - shared_types_node_modules:/workspace/packages/shared-types/node_modules
+      - api_contracts_node_modules:/workspace/packages/api-contracts/node_modules
+      - validation_node_modules:/workspace/packages/validation/node_modules
+      - localization_node_modules:/workspace/packages/localization/node_modules
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      target: dev
+    container_name: coursatak-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_INTERNAL_URL: http://api:3000/api/v1
+      NEXT_PUBLIC_WS_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_NAME_AR: كورساتك
+      NEXT_PUBLIC_APP_NAME_EN: Coursatak
+    ports:
+      - "3001:3001"
+    volumes:
+      - .:/workspace
+      - api_node_modules:/workspace/node_modules
+      - web_app_node_modules:/workspace/apps/web/node_modules
+      - shared_types_node_modules:/workspace/packages/shared-types/node_modules
+      - api_contracts_node_modules:/workspace/packages/api-contracts/node_modules
+      - validation_node_modules:/workspace/packages/validation/node_modules
+      - localization_node_modules:/workspace/packages/localization/node_modules
+
+volumes:
+  postgres_data:
+  redis_data:
+  s3_data:
+  api_node_modules:
+  api_app_node_modules:
+  web_app_node_modules:
+  shared_types_node_modules:
+  api_contracts_node_modules:
+  validation_node_modules:
+  localization_node_modules:

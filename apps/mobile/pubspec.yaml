@@ -1,0 +1,39 @@
+name: coursatak_mobile
+description: Coursatak Multi-Instructor Arabic EdTech Student Mobile App (Chemistry First, Multi-Subject Ready)
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_ui: ^1.0.0
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+  dio: ^5.7.0
+  equatable: ^2.0.7
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.3.3
+  cryptography: ^2.7.0
+  intl: ^0.20.3
+  url_launcher: ^6.3.1
+  vdocipher_flutter: ^2.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/translations/
+    - assets/images/
+    - assets/icons/
